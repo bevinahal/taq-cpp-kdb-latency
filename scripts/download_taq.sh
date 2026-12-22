@@ -4,8 +4,8 @@ set -euo pipefail
 OUT_DIR="./data"
 BASE_URL="https://ftp.nyse.com/Historical%20Data%20Samples/DAILY%20TAQ"
 
-TRADE_FILE="EQY_US_ALL_TRADE_20150102.gz"
-QUOTE_FILE="EQY_US_ALL_NBBO_20150102.gz"
+TRADE_FILE="EQY_US_ALL_TRADE_20260702.gz"
+QUOTE_FILE="EQY_US_ALL_NBBO_20260702.gz"
 
 mkdir -p "$OUT_DIR"
 
