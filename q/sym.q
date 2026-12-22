@@ -1,0 +1,19 @@
+trade:([]
+  time:`timespan$();
+  sym:`symbol$();
+  price:`float$();
+  size:`long$();
+  fhSendTime:`timestamp$();
+  seqNum:`long$()
+ )
+
+quote:([]
+  time:`timespan$();
+  sym:`symbol$();
+  bid:`float$();
+  ask:`float$();
+  bidSize:`long$();
+  askSize:`long$();
+  fhSendTime:`timestamp$();
+  seqNum:`long$()
+ )
