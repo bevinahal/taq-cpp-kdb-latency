@@ -1,16 +1,13 @@
-/ Minimal TP + optional tplog + pub/sub fan-out for RDB
+/ TP with tplog always enabled + async RDB fan-out + runtime stats[]
 / Run: taskset -c 3 q tick.q -p 5010
 
-/ --- Optional TP Log (set LOG_ENABLED:1b to enable) ---
-LOG_ENABLED:1b
-if[LOG_ENABLED;
-  logdate:string .z.d;
-  logpath:hsym `$("./tplog/sym",logdate);
-  system "mkdir -p tplog";
-  if[()~key logpath; logpath set ()];
-  L:hopen logpath;
-  -1 "TP log open: ",string logpath;
- ]
+/ --- TP Log Setup (Always Enabled) ---
+logdate:string .z.d
+logpath:hsym `$("./tplog/sym",logdate)
+system "mkdir -p tplog"
+if[()~key logpath; logpath set ()]
+L:hopen logpath
+-1 "TP log open: ",string logpath;
 
 / --- Subscriber Registry (.u.w) ---
 .u.w:`trade`quote!(();())
@@ -30,9 +27,7 @@ cnt:`trade`quote!0 0
   recv:`long$.z.p;
   n:count first x;
 
-  if[LOG_ENABLED; L enlist (`upd;t;x)];
-
-  / Fan-out async to subscribed RDBs
+  L enlist (`upd;t;x);
   {neg[x](`upd;y;z)}[;t;x] each .u.w[t];
 
   cnt[t]+:n;
@@ -46,12 +41,20 @@ stats:{[]
   if[count lat;
     show select n:count i,
       rows:sum nrows,
+      elapsed_sec:((max recv_ns) - min send_ns) % 1e9,
+      rows_per_sec:(sum nrows) % ((max recv_ns) - min send_ns) % 1e9,
       p50_us:(pct[lat_ns;0.5])%1000f,
       p95_us:(pct[lat_ns;0.95])%1000f,
       p99_us:(pct[lat_ns;0.99])%1000f,
       p999_us:(pct[lat_ns;0.999])%1000f,
       max_us:(max lat_ns)%1000f
-    by tbl from lat
+    by tbl from lat;
+
+    t0:min lat`send_ns;
+    t1:max lat`recv_ns;
+    dur:(t1 - t0) % 1e9;
+    -1 "Overall run time: ",string[dur]," s | Total rows: ",string[sum lat`nrows]," | Avg rate: ",string[floor (sum lat`nrows) % dur]," rows/s";
+    -1 "Start: ",string[`timestamp$t0]," | End: ",string[`timestamp$t1];
   ];
  }
 
