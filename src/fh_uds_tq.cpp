@@ -118,6 +118,7 @@ int main(int argc, char* argv[]) {
         std::cerr << "Failed to connect to /tmp/kx." << port << " (err=" << handle << ")\n";
         return 1;
     }
+    std::cout << "[INFO] Connected to /tmp/kx." << port << " (handle=" << handle << ")" << std::endl;
 
     std::ifstream file(filepath);
     if (!file.is_open()) {
@@ -133,6 +134,8 @@ int main(int argc, char* argv[]) {
 
     std::string line;
     int64_t seq = 0;
+    int64_t skipped = 0;
+    bool logged_start = false;
     const int64_t start_ns = (target_rate > 0) ? now_mono_nanos() : 0;
 
     auto pace_if_needed = [&]() {
@@ -144,7 +147,10 @@ int main(int argc, char* argv[]) {
     };
 
     // Skip header
-    std::getline(file, line);
+    if (std::getline(file, line)) {
+        std::cout << "[INFO] File loaded: " << filepath << " | Header: " << line << std::endl;
+    }
+    std::cout << "[INFO] Starting to parse and send " << mode << " data now..." << std::endl;
 
     while (std::getline(file, line)) {
         if (line.empty()) continue;
@@ -157,25 +163,54 @@ int main(int argc, char* argv[]) {
 
         try {
             if (mode == "trade") {
-                if (cols.size() < 4) continue;
-                t_batch.push_back({cols[1], std::stod(cols[2]), std::stoll(cols[3]), ++seq});
+                // Time|Exchange|Symbol|Sale Condition|Trade Volume|Trade Price|...
+                if (cols.size() < 6) continue;
+                std::string sym = cols[2];
+                int64_t size    = static_cast<int64_t>(std::stod(cols[4])); // handles fractional vol e.g. .1556
+                double price    = std::stod(cols[5]);
+
+                t_batch.push_back({sym, price, size, ++seq});
                 if (t_batch.size() >= batch_size) {
+                    if (!logged_start) {
+                        std::cout << "[INFO] Sending first trade batch (" << t_batch.size() << " rows)..." << std::endl;
+                        logged_start = true;
+                    }
                     pace_if_needed();
                     publish_trades(handle, t_batch);
                     t_batch.clear();
+                    if (seq % 100000 == 0) {
+                        std::cout << "[INFO] Sent " << seq << " trade rows..." << std::endl;
+                    }
                 }
             } else {
-                // Adjust indices to match your downloaded NBBO/Quote sample header
-                if (cols.size() < 6) continue;
-                q_batch.push_back({cols[1], std::stod(cols[2]), std::stod(cols[3]),
-                                   std::stoll(cols[4]), std::stoll(cols[5]), ++seq});
+                // Time|Exchange|Symbol|Bid_Price|Bid_Size|Offer_Price|Offer_Size|...
+                if (cols.size() < 7) continue;
+                std::string sym = cols[2];
+                double bid      = std::stod(cols[3]);
+                int64_t bidSize = static_cast<int64_t>(std::stod(cols[4]));
+                double ask      = std::stod(cols[5]);
+                int64_t askSize = static_cast<int64_t>(std::stod(cols[6]));
+
+                q_batch.push_back({sym, bid, ask, bidSize, askSize, ++seq});
                 if (q_batch.size() >= batch_size) {
+                    if (!logged_start) {
+                        std::cout << "[INFO] Sending first quote batch (" << q_batch.size() << " rows)..." << std::endl;
+                        logged_start = true;
+                    }
                     pace_if_needed();
                     publish_quotes(handle, q_batch);
                     q_batch.clear();
+                    if (seq % 100000 == 0) {
+                        std::cout << "[INFO] Sent " << seq << " quote rows..." << std::endl;
+                    }
                 }
             }
-        } catch (...) {
+        } catch (const std::exception& e) {
+            ++skipped;
+            if (skipped <= 3) {
+                std::cerr << "[WARN] Parse error (row skipped #" << skipped << "): "
+                          << e.what() << " | line=" << line << std::endl;
+            }
             continue;
         }
     }
@@ -183,7 +218,7 @@ int main(int argc, char* argv[]) {
     if (mode == "trade" && !t_batch.empty()) { pace_if_needed(); publish_trades(handle, t_batch); }
     if (mode == "quote" && !q_batch.empty()) { pace_if_needed(); publish_quotes(handle, q_batch); }
 
-    std::cout << "Published " << seq << " " << mode << " rows.\n";
+    std::cout << "Published " << seq << " " << mode << " rows (skipped " << skipped << ")." << std::endl;
     kclose(handle);
     return 0;
 }
