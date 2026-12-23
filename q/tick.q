@@ -1,33 +1,42 @@
-/ Minimal TP + latency logger + standard kdb+ tplog
+/ Minimal TP + optional tplog + pub/sub fan-out for RDB
 / Run: taskset -c 3 q tick.q -p 5010
 
-/ --- TP Log Setup ---
-logdir:`$":./tplog"
-logdate:string .z.d
-logpath:hsym `$("./tplog/sym",logdate)
+/ --- Optional TP Log (set LOG_ENABLED:1b to enable) ---
+LOG_ENABLED:1b
+if[LOG_ENABLED;
+  logdate:string .z.d;
+  logpath:hsym `$("./tplog/sym",logdate);
+  system "mkdir -p tplog";
+  if[()~key logpath; logpath set ()];
+  L:hopen logpath;
+  -1 "TP log open: ",string logpath;
+]
 
-/ Ensure ./tplog directory exists
-system "mkdir -p tplog"
-
-/ Create empty log file if it doesn't exist yet (standard kdb+ tplog format)
-if[()~key logpath; logpath set ()]
-
-/ Open handle to tplog for appending
-L:hopen logpath
--1 "TP log open: ",string logpath;
+/ --- Subscriber Registry (.u.w) ---
+.u.w:`trade`quote!(();())
+.u.sub:{[t;s]
+  if[t~`; :.u.sub[;s] each key .u.w];
+  .u.w[t]:distinct .u.w[t], .z.w;
+  -1 "Subscribed handle ",string[.z.w]," to ",string t;
+  (t; ())
+ }
+.z.pc:{[h] .u.w::.u.w except\: h}
 
 / --- Latency & Counters ---
 lat:([] tbl:`symbol$(); send_ns:`long$(); recv_ns:`long$(); lat_ns:`long$(); nrows:`long$())
 cnt:`trade`quote!0 0
 
-.u.upd:{[t;x] recv:`long$.z.p;
+.u.upd:{[t;x]
+  recv:`long$.z.p;
   n:count first x;
 
-  / Append replayable message to tplog (OS page cache write)
-  L enlist (`upd;t;x);
+  if[LOG_ENABLED; L enlist (`upd;t;x)];
+
+  / Fan-out async to subscribed RDBs
+  {neg[x](`upd;y;z)}[;t;x] each .u.w[t];
 
   cnt[t]+:n;
-  s:`long$first$[t=`trade; x 3; x 5];
+  s:`long$first $[t=`trade; x 3; x 5];
   `lat insert (t; s; recv; recv-s; n);
  }
 
@@ -45,9 +54,5 @@ stats:{[]
     by tbl from lat
   ];
  }
-
-\t 0
-.z.ts:{[] stats[]}
-
 
 -1 "tick.q listening on port ",string system"p";
