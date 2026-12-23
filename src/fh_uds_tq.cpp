@@ -171,16 +171,9 @@ int main(int argc, char* argv[]) {
 
                 t_batch.push_back({sym, price, size, ++seq});
                 if (t_batch.size() >= batch_size) {
-                    if (!logged_start) {
-                        std::cout << "[INFO] Sending first trade batch (" << t_batch.size() << " rows)..." << std::endl;
-                        logged_start = true;
-                    }
                     pace_if_needed();
                     publish_trades(handle, t_batch);
                     t_batch.clear();
-                    if (seq % 100000 == 0) {
-                        std::cout << "[INFO] Sent " << seq << " trade rows..." << std::endl;
-                    }
                 }
             } else {
                 // Time|Exchange|Symbol|Bid_Price|Bid_Size|Offer_Price|Offer_Size|...
@@ -193,16 +186,9 @@ int main(int argc, char* argv[]) {
 
                 q_batch.push_back({sym, bid, ask, bidSize, askSize, ++seq});
                 if (q_batch.size() >= batch_size) {
-                    if (!logged_start) {
-                        std::cout << "[INFO] Sending first quote batch (" << q_batch.size() << " rows)..." << std::endl;
-                        logged_start = true;
-                    }
                     pace_if_needed();
                     publish_quotes(handle, q_batch);
                     q_batch.clear();
-                    if (seq % 100000 == 0) {
-                        std::cout << "[INFO] Sent " << seq << " quote rows..." << std::endl;
-                    }
                 }
             }
         } catch (const std::exception& e) {
