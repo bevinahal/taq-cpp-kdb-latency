@@ -17,7 +17,10 @@ L:hopen logpath
 -1 "TP log open: ",string logpath;
 
 / --- Latency & Counters ---
-lat:([] tbl:`symbol$(); send_ns:`long$(); recv_ns:`long$(); lat_ns:`long$(); nrows:`long$()) cnt:`trade`quote!0 0  .u.upd:{[t;x] recv:`long$.z.p;
+lat:([] tbl:`symbol$(); send_ns:`long$(); recv_ns:`long$(); lat_ns:`long$(); nrows:`long$())
+cnt:`trade`quote!0 0
+
+.u.upd:{[t;x] recv:`long$.z.p;
   n:count first x;
 
   / Append replayable message to tplog (OS page cache write)
