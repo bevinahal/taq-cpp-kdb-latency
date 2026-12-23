@@ -10,7 +10,7 @@ if[LOG_ENABLED;
   if[()~key logpath; logpath set ()];
   L:hopen logpath;
   -1 "TP log open: ",string logpath;
-]
+ ]
 
 / --- Subscriber Registry (.u.w) ---
 .u.w:`trade`quote!(();())
