@@ -21,7 +21,6 @@ check_mem:{[]
     q_rows:count quote;
     trade::0#trade;
     quote::0#quote;
-    .Q.gc[];
     -1 "[MEM-GUARD] Dropped data (#",string[drop_cnt],") | used_before=",
        string[floor used%1048576]," MB | cleared trade=",string[t_rows],
        " quote=",string[q_rows]," | used_after=",string[floor .Q.w[][`used]%1048576]," MB";
