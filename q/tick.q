@@ -17,10 +17,11 @@ cnt:`trade`quote!0 0
 
 CHECK_W_EVERY:1000
 upd_cnt:0
-zw_log:([] ts:`timestamp$(); handle:`int$(); q_msgs:`long$(); q_bytes:`long$())
 zw_max_bytes:0j
 zw_max_msgs:0j
 zw_nonzero_hits:0j
+
+zw_log:([] ts:`timestamp$(); handle:`int$(); q_msgs:`long$(); q_bytes:`long$())
 
 check_zw:{[]
   w:.z.W;
@@ -30,11 +31,11 @@ check_zw:{[]
     nm:`long$count each s;
     nb:`long$sum each s;
     idx:where nm > 0;
-    if[k:count idx;
-      zw_nonzero_hits::zw_nonzero_hits + k;
+    if[count idx;
+      zw_nonzero_hits::zw_nonzero_hits + count idx;
       zw_max_bytes::max (zw_max_bytes; max nb idx);
       zw_max_msgs::max (zw_max_msgs; max nm idx);
-      `zw_log insert (k#.z.p; h idx; nm idx; nb idx);
+      `zw_log insert flip `ts`handle`q_msgs`q_bytes!((count idx)#.z.p; h idx; nm idx; nb idx);
     ];
   ];
  }
