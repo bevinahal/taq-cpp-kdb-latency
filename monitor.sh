@@ -1,52 +1,70 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-OUT="logs/run_$(date +%Y%m%d_%H%M%S)"
-mkdir -p "$OUT"
-echo "[INFO] Capturing stats to $OUT (Ctrl+C to stop)"
+OUT_DIR="${1:-./mon_$(date -u +%Y%m%d_%H%M%S)}"
+INTERVAL=1
+MON_CORES="4-7"   # Keep monitoring off hot cores (0-3)
 
-# Trap Ctrl+C to cleanly kill all background collectors
+mkdir -p "$OUT_DIR"
+
 cleanup() {
-  echo -e "\n[INFO] Stopping collectors..."
-  kill $(jobs -p) 2>/dev/null || true
-  wait 2>/dev/null || true
-  echo "[INFO] Logs saved in $OUT"
+    echo ""
+    echo "[monitor] Stopping collectors..."
+    kill "${PIDS[@]}" 2>/dev/null || true
+    wait "${PIDS[@]}" 2>/dev/null || true
+    echo "[monitor] Saved logs to: $OUT_DIR"
 }
-trap cleanup EXIT INT TERM
+trap cleanup INT TERM EXIT
 
-# 1. Dirty page writeback & RAM pressure (every 1s)
+# Snapshot system state at start
+{
+    echo "=== Start (UTC): $(date -u +%Y-%m-%dT%H:%M:%SZ) ==="
+    echo "--- Memory ---"
+    free -h
+    echo "--- Mounts (/dev/shm, /mnt/taq, /mnt/tplog) ---"
+    df -h /dev/shm /mnt/taq /mnt/tplog 2>/dev/null || true
+    echo "--- Block Devices ---"
+    lsblk -o NAME,SIZE,TYPE,MOUNTPOINT
+    echo "--- Dirty / THP Settings ---"
+    sysctl vm.dirty_background_bytes vm.dirty_bytes 2>/dev/null || true
+    cat /sys/kernel/mm/transparent_hugepage/enabled 2>/dev/null || true
+} > "$OUT_DIR/env_start.txt"
+
+PIDS=()
+
+# 1. Disk I/O (per-device in MB/s with timestamps)
+taskset -c "$MON_CORES" iostat -xzmt "$INTERVAL" > "$OUT_DIR/iostat.log" 2>&1 &
+PIDS+=($!)
+
+# 2. CPU, blocked procs (b), free/cache, swap, bi/bo
+taskset -c "$MON_CORES" vmstat -t "$INTERVAL" > "$OUT_DIR/vmstat.log" 2>&1 &
+PIDS+=($!)
+
+# 3. Per-thread CPU & context switches for q and fh_uds_tq
+taskset -c "$MON_CORES" pidstat -t -u -w -C "q|fh_uds_tq" "$INTERVAL" > "$OUT_DIR/pidstat.log" 2>&1 &
+PIDS+=($!)
+
+# 4. Dirty & Writeback memory (CSV: ts,dirty_kb,writeback_kb)
 (
-  while true; do
-    ts=$(date -u +%Y-%m-%dT%H:%M:%S.%3NZ)
-    dirty=$(awk '/^Dirty:/ {print $2}' /proc/meminfo)
-    wb=$(awk '/^Writeback:/ {print $2}' /proc/meminfo)
-    echo "$ts,$dirty,$wb"
-    sleep 1
-  done
-) > "$OUT/meminfo_dirty.csv" &
+    echo "ts,dirty_kb,writeback_kb"
+    while true; do
+        ts=$(date -u +%Y-%m-%dT%H:%M:%S.%3NZ)
+        read -r dirty wb < <(awk '/^Dirty:/{d=$2} /^Writeback:/{w=$2} END{print d, w}' /proc/meminfo)
+        echo "${ts},${dirty},${wb}"
+        sleep "$INTERVAL"
+    done
+) > "$OUT_DIR/meminfo_dirty.csv" &
+PIDS+=($!)
 
-# 2. Disk IOPS, throughput, %util, and w_await (every 1s)
-iostat -xzt 1 > "$OUT/iostat.log" &
-
-# 3. CPU usage, %steal, and context switches for TP, RDB, and FHs (every 1s)
-PIDS=$(pgrep -d, -f "q/tick\.q|q/rdb\.q|fh_uds_tq" || true)
-if [ -n "$PIDS" ]; then
-  pidstat -u -w -t 1 -p "$PIDS" > "$OUT/pidstat.log" &
-else
-  echo "[WARN] No TP/RDB/FH processes found at start; skipping pidstat" > "$OUT/pidstat.log"
-fi
-
-# 4. System-wide CPU & %steal / run-queue (every 1s)
-vmstat -t 1 > "$OUT/vmstat.log" &
-
-# 5. Live UDS socket status snapshot (every 1s)
+# 5. Unix Domain Socket queue depth (@/tmp/kx.5010 & @/tmp/kx.5011)
 (
-  while true; do
-    echo "=== $(date -u +%Y-%m-%dT%H:%M:%S.%3NZ) ==="
-    sudo ss -xapn | grep -E "State|pid=($(pgrep -d'|' -f 'q/tick\.q|q/rdb\.q|fh_uds_tq' || echo 0))" || true
-    sleep 1
-  done
-) > "$OUT/ss_uds.log" &
+    while true; do
+        echo "=== $(date -u +%Y-%m-%dT%H:%M:%S.%3NZ) ==="
+        ss -xlnp | grep -E "kx\.(5010|5011)" || true
+        sleep "$INTERVAL"
+    done
+) > "$OUT_DIR/ss_uds.log" &
+PIDS+=($!)
 
+echo "[monitor] Recording to $OUT_DIR (pinned to CPUs $MON_CORES). Press Ctrl+C to stop."
 wait
-chmod +x monitor.sh
