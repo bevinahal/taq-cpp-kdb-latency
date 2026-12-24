@@ -3,7 +3,7 @@ set -euo pipefail
 
 OUT_DIR="${1:-./mon_$(date -u +%Y%m%d_%H%M%S)}"
 INTERVAL=1
-MON_CORES="4-7"   # Keep monitoring off hot cores (0-3)
+MON_CORES="6-7"   # Keep monitoring off hot cores (0-3)
 
 mkdir -p "$OUT_DIR"
 
