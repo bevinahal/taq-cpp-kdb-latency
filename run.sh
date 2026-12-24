@@ -18,9 +18,9 @@ RDB_PORT="5011"
 LOGGER_PORT="5012"
 
 # Scripts (adjust paths/names if needed)
-TP_SCRIPT="${BASE_DIR}/tick.q"
-RDB_SCRIPT="${BASE_DIR}/rdb.q"
-LOGGER_SCRIPT="${BASE_DIR}/logger.q"
+TP_SCRIPT="${BASE_DIR}/q/tick.q"
+RDB_SCRIPT="${BASE_DIR}/q/rdb.q"
+LOGGER_SCRIPT="${BASE_DIR}/q/logger.q"
 
 Q_BIN="${Q_BIN:-q}"
 
