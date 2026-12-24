@@ -1,7 +1,7 @@
 / logger.q - Chained async logger writing tplog to /mnt/tplog
 \p 5012
 logdir:"/mnt/tplog"
-tpPort:":unix://5010"   / or `::5010
+tpPort:`::5010   / or `::5010
 
 / Open daily log file
 openLog:{[d]
