@@ -27,7 +27,7 @@ cnt:`trade`quote!0 0
   recv:`long$.z.p;
   n:count first x;
 
-  L enlist (`upd;t;x);
+  //L enlist (`upd;t;x);
   {neg[x](`upd;y;z)}[;t;x] each .u.w[t];
 
   cnt[t]+:n;
