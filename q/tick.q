@@ -91,4 +91,4 @@ stats:{[]
   zw_stats[];
  }
 
--1 "tick.q listening on port ",string system"p"," (pub/sub only; tplog offloaded to logger.q)";
+-1 "tick.q listening on port ",string[system"p"]," (pub/sub only; tplog offloaded to logger.q)";
