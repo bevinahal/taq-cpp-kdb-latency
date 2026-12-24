@@ -3,7 +3,7 @@
 
 / --- TP Log Setup (Always Enabled) ---
 logdate:string .z.d
-logpath:hsym `$("./tplog/sym",logdate)
+logpath:hsym `$("/mnt/tplog/sym",logdate)
 system "mkdir -p tplog"
 if[()~key logpath; logpath set ()]
 L:hopen logpath
