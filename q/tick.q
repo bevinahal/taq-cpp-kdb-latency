@@ -25,16 +25,16 @@ zw_nonzero_hits:0j
 check_zw:{[]
   w:.z.W;
   if[count w;
-    h:key w;
+    h:`int$key w;
     s:value w;
-    nm:count each s;
-    nb:sum each s;
+    nm:`long$count each s;
+    nb:`long$sum each s;
     idx:where nm > 0;
-    if[count idx;
-      zw_nonzero_hits::zw_nonzero_hits + count idx;
+    if[k:count idx;
+      zw_nonzero_hits::zw_nonzero_hits + k;
       zw_max_bytes::max (zw_max_bytes; max nb idx);
       zw_max_msgs::max (zw_max_msgs; max nm idx);
-      `zw_log insert (.z.p; h idx; nm idx; nb idx);
+      `zw_log insert (k#.z.p; h idx; nm idx; nb idx);
     ];
   ];
  }
